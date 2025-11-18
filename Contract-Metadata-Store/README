@@ -1,0 +1,269 @@
+# Solidity ABI Checker Smart Contract
+
+A Clarity smart contract for the Stacks blockchain that validates and stores Solidity ABI (Application Binary Interface) definitions. This contract provides a decentralized registry for Ethereum/Solidity contract interfaces.
+
+## Overview
+The ABI Checker contract allows users to register, store, and query Solidity ABI definitions on-chain. It maintains a complete registry of contract functions, their parameters, and metadata, making it useful for cross-chain documentation and verification purposes.
+
+## Features
+- **ABI Registration**: Store complete ABI definitions for Solidity contracts
+- **Function Metadata**: Track function types, state mutability, and payability
+- **Parameter Management**: Store detailed input and output parameters
+- **Ownership Control**: Only the owner of an ABI entry can modify it
+- **Validation**: Built-in validation for function types, mutability, and parameter counts
+- **Query Functions**: Multiple read-only functions for retrieving ABI data
+
+## Contract Architecture
+### Data Structures
+
+#### ABI Registry Map
+Stores the main ABI entry information:
+- `contract-name`: Name of the contract (max 64 characters)
+- `function-name`: Name of the function (max 64 characters)
+- `function-type`: Type of function (function, constructor, fallback, receive, event)
+- `state-mutability`: Mutability level (pure, view, nonpayable, payable)
+- `input-count`: Number of input parameters
+- `output-count`: Number of output parameters
+- `is-payable`: Whether the function accepts payments
+- `timestamp`: Block height when registered
+- `owner`: Principal who registered the ABI
+
+#### Function Inputs/Outputs Maps
+Store detailed parameter information:
+- `param-name`: Parameter name
+- `param-type`: Solidity type (e.g., uint256, address, string)
+- `is-indexed`: For events, whether the parameter is indexed
+
+### Constants
+
+```clarity
+max-input-count: u256   ; Maximum allowed input parameters
+max-output-count: u256  ; Maximum allowed output parameters
+```
+
+### Error Codes
+- `u100`: `err-owner-only` - Only the owner can perform this action
+- `u101`: `err-invalid-abi` - Invalid ABI data
+- `u102`: `err-abi-not-found` - ABI entry not found
+- `u103`: `err-abi-exists` - ABI already exists
+- `u104`: `err-invalid-type` - Invalid function type
+- `u105`: `err-empty-name` - Name cannot be empty
+- `u106`: `err-invalid-mutability` - Invalid mutability type
+- `u107`: `err-invalid-count` - Parameter count exceeds maximum
+- `u108`: `err-empty-param-name` - Parameter name cannot be empty
+- `u109`: `err-empty-param-type` - Parameter type cannot be empty
+
+## Public Functions
+### `register-abi`
+
+Register a new ABI entry in the registry.
+**Parameters:**
+- `contract-name` (string-ascii 64): Name of the contract
+- `function-name` (string-ascii 64): Name of the function
+- `function-type` (string-ascii 32): Type of function
+- `state-mutability` (string-ascii 32): Mutability level
+- `input-count` (uint): Number of input parameters
+- `output-count` (uint): Number of output parameters
+- `is-payable` (bool): Whether function is payable
+
+**Returns:** `(ok uint)` - The new ABI ID
+
+**Example:**
+```clarity
+(contract-call? .contract-abi-index register-abi
+  "MyToken"
+  "transfer"
+  "function"
+  "nonpayable"
+  u2
+  u1
+  false
+)
+```
+
+### `add-function-input`
+
+Add an input parameter to a registered ABI entry.
+
+**Parameters:**
+- `abi-id` (uint): ID of the ABI entry
+- `input-index` (uint): Index of the parameter (0-based)
+- `param-name` (string-ascii 64): Parameter name
+- `param-type` (string-ascii 64): Solidity type
+- `is-indexed` (bool): Whether parameter is indexed (for events)
+
+**Returns:** `(ok bool)`
+
+**Example:**
+```clarity
+(contract-call? .contract-abi-index add-function-input
+  u1
+  u0
+  "recipient"
+  "address"
+  false
+)
+```
+
+### `add-function-output`
+
+Add an output parameter to a registered ABI entry.
+
+**Parameters:**
+- `abi-id` (uint): ID of the ABI entry
+- `output-index` (uint): Index of the parameter (0-based)
+- `param-name` (string-ascii 64): Parameter name
+- `param-type` (string-ascii 64): Solidity type
+
+**Returns:** `(ok bool)`
+
+**Example:**
+```clarity
+(contract-call? .contract-abi-index add-function-output
+  u1
+  u0
+  "success"
+  "bool"
+)
+```
+
+## Read-Only Functions
+### `get-abi-by-id`
+
+Retrieve an ABI entry by its ID.
+
+**Parameters:**
+- `abi-id` (uint): The ABI ID to look up
+
+**Returns:** `(ok (optional {...}))` - ABI entry or none
+
+### `get-abi-id-by-name`
+
+Get the ABI ID for a specific contract and function name.
+
+**Parameters:**
+- `contract-name` (string-ascii 64): Contract name
+- `function-name` (string-ascii 64): Function name
+
+**Returns:** `(ok (optional {abi-id: uint}))`
+
+### `get-function-input`
+
+Retrieve a specific input parameter.
+
+**Parameters:**
+- `abi-id` (uint): ABI entry ID
+- `input-index` (uint): Parameter index
+
+**Returns:** `(ok (optional {...}))` - Parameter details or none
+
+### `get-function-output`
+
+Retrieve a specific output parameter.
+
+**Parameters:**
+- `abi-id` (uint): ABI entry ID
+- `output-index` (uint): Parameter index
+
+**Returns:** `(ok (optional {...}))` - Parameter details or none
+
+### `get-abi-count`
+
+Get the total number of registered ABI entries.
+
+**Returns:** `(ok uint)` - Total count
+
+### `abi-exists?`
+
+Check if an ABI entry exists for a given contract and function.
+
+**Parameters:**
+- `contract-name` (string-ascii 64): Contract name
+- `function-name` (string-ascii 64): Function name
+
+**Returns:** `(ok bool)` - True if exists, false otherwise
+
+### `validate-abi-completeness`
+
+Validate that an ABI entry is complete (placeholder for future validation logic).
+
+**Parameters:**
+- `abi-id` (uint): ABI entry ID
+
+**Returns:** `(ok {...})` - Validation result
+
+### `get-contract-owner`
+
+Get the contract owner's principal.
+
+**Returns:** `(ok principal)` - The contract owner
+
+## Usage Example
+### Complete ABI Registration Flow
+
+```clarity
+;; 1. Register the ABI entry
+(contract-call? .contract-abi-index register-abi
+  "ERC20Token"
+  "transfer"
+  "function"
+  "nonpayable"
+  u2  ;; 2 inputs
+  u1  ;; 1 output
+  false
+)
+;; Returns: (ok u1) - ABI ID is 1
+
+;; 2. Add first input parameter
+(contract-call? .contract-abi-index add-function-input
+  u1  ;; abi-id
+  u0  ;; first parameter
+  "to"
+  "address"
+  false
+)
+
+;; 3. Add second input parameter
+(contract-call? .contract-abi-index add-function-input
+  u1
+  u1  ;; second parameter
+  "amount"
+  "uint256"
+  false
+)
+
+;; 4. Add output parameter
+(contract-call? .contract-abi-index add-function-output
+  u1
+  u0
+  "success"
+  "bool"
+)
+
+;; 5. Query the ABI
+(contract-call? .contract-abi-index get-abi-by-id u1)
+```
+
+## Supported Function Types
+
+- `function`: Regular contract function
+- `constructor`: Contract constructor
+- `fallback`: Fallback function
+- `receive`: Receive ether function
+- `event`: Event definition
+
+## Supported State Mutability
+
+- `pure`: Does not read or modify state
+- `view`: Reads state but does not modify
+- `nonpayable`: Modifies state but does not accept ether
+- `payable`: Modifies state and accepts ether
+- `` (empty): For constructors, fallbacks, etc.
+
+## Security Features
+
+1. **Ownership Control**: Only the ABI owner can add parameters
+2. **Validation**: Comprehensive input validation for all parameters
+3. **Bounds Checking**: Prevents parameter index overflow
+4. **Duplicate Prevention**: Cannot register the same ABI twice
+5. **Safe Data Handling**: Uses derived safe values to prevent unchecked data usage
